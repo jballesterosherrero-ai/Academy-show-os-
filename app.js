@@ -47,6 +47,7 @@ function renderLessonGuide(guide, lesson, courseId, mi, li){
 }
 
 function readStoredJson(key,fallback){try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw):fallback}catch{return fallback}}
+const DEFAULT_TUTOR_ENDPOINT='https://academy.muelleaudiovisuales.com/api/tutor';
 function storeJson(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}}
 let courseProgress=readStoredJson('showos-course-progress',{});if(!courseProgress||typeof courseProgress!=='object'||Array.isArray(courseProgress))courseProgress={};
 function renderCourses(){
@@ -108,29 +109,29 @@ systems.forEach(s=>document.getElementById('systemsList').innerHTML+=`<div class
 cases.forEach((c,i)=>level.innerHTML+=`<option value="${i}">${c[0]}</option>`);function loadCase(){let c=cases[+level.value];caseTitle.textContent=c[0];caseText.textContent=c[1];answer.value='';result.classList.add('hidden');if(typeof chatLog!=='undefined')clearTutor()}loadCase();
 let tutorHistory=[];
 function saveTutorSettings(){
- const endpoint=document.getElementById('tutorEndpoint').value.trim();
+ const endpoint=document.getElementById('tutorEndpoint').value.trim()||DEFAULT_TUTOR_ENDPOINT;
  const code=document.getElementById('betaCode').value.trim();
  const status=document.getElementById('tutorConfigStatus');
  if(!/^https:\/\/[^\s]+\/api\/tutor$/.test(endpoint)){status.textContent='Introduce una URL HTTPS terminada en /api/tutor.';return}
  if(code.length<16){status.textContent='El código beta debe tener al menos 16 caracteres.';return}
- localStorage.setItem('showos_tutor_endpoint',endpoint);
- sessionStorage.setItem('showos_beta_code',code);
+ try{localStorage.setItem('showos_tutor_endpoint',endpoint)}catch{}
+ try{sessionStorage.setItem('showos_beta_code',code)}catch{}
  status.textContent='Conexión guardada en este navegador.';
  aiStatus.textContent='● Configuración guardada · pendiente de prueba';
 }
 (function restoreTutorSettings(){
- const endpoint=localStorage.getItem('showos_tutor_endpoint');
+ const endpoint=localStorage.getItem('showos_tutor_endpoint')||DEFAULT_TUTOR_ENDPOINT;
  const code=sessionStorage.getItem('showos_beta_code');
  if(endpoint)document.getElementById('tutorEndpoint').value=endpoint;
  if(code)document.getElementById('betaCode').value=code;
 })();
 async function checkTutorConnection(){
- const endpoint=document.getElementById('tutorEndpoint').value.trim()||localStorage.getItem('showos_tutor_endpoint')||'';
+ const endpoint=document.getElementById('tutorEndpoint').value.trim()||localStorage.getItem('showos_tutor_endpoint')||DEFAULT_TUTOR_ENDPOINT;
  const status=document.getElementById('tutorConfigStatus');
  if(!/^https:\/\/[^\s]+\/api\/tutor$/.test(endpoint)){status.textContent='Introduce una URL HTTPS terminada en /api/tutor.';return}
  status.textContent='Comprobando servicio…';aiStatus.textContent='● Comprobando conexión';
  try{
-  const response=await fetch(endpoint,{method:'GET',headers:{'Accept':'application/json'},cache:'no-store'});
+  const response=await fetch(endpoint,{method:'GET',headers:{'Accept':'application/json'},cache:'no-store',signal:AbortSignal.timeout(10000)});
   const payload=await response.json().catch(()=>({}));
   if(!response.ok||payload.status!=='online')throw new Error(payload.error||('Respuesta HTTP '+response.status));
   status.textContent='El servicio responde. Esta prueba no valida aún el código beta ni la conexión con OpenAI.';
@@ -143,7 +144,7 @@ async function checkTutorConnection(){
 function safeText(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function addBubble(role,text){let el=document.createElement('div');el.className='bubble '+role;el.textContent=text;chatLog.append(el);chatLog.scrollTop=chatLog.scrollHeight}
 function clearTutor(){tutorHistory=[];chatLog.innerHTML='';addBubble('tutor','Caso reiniciado. Soy tu Jefe Técnico. Vuelve a leer el escenario y plantea tu intervención con orden, seguridad y criterios de verificación.');answer.value='';aiResult.innerHTML='';result.classList.add('hidden')}
-async function sendToTutor(){let text=answer.value.trim();if(text.length<15){addBubble('tutor','Necesito una explicación técnica más desarrollada para poder analizar tu criterio.');return}let n=+level.value+1;let payload={level:n,caseTitle:cases[n-1][0],scenario:cases[n-1][1],message:text,history:tutorHistory.slice(-10)};addBubble('student',text);tutorHistory.push({role:'user',content:text});answer.value='';sendTutor.disabled=true;sendTutor.textContent='Analizando…';aiStatus.textContent='● Consultando tutor IA';try{let endpoint=document.getElementById('tutorEndpoint').value.trim()||localStorage.getItem('showos_tutor_endpoint')||'';let betaCode=document.getElementById('betaCode').value.trim()||sessionStorage.getItem('showos_beta_code')||'';if(!endpoint||!betaCode)throw new Error('Configura la URL del tutor y el código de acceso beta antes de enviar.');localStorage.setItem('showos_tutor_endpoint',endpoint);sessionStorage.setItem('showos_beta_code',betaCode);let res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-SHOWOS-BETA-CODE':betaCode},body:JSON.stringify(payload)});let body=await res.json().catch(()=>({error:'Respuesta no válida del servidor'}));if(!res.ok)throw new Error(body.error||'No se pudo contactar con el tutor IA');let ev=body.evaluation||{};let reply=ev.feedback||body.output||'No se recibió una evaluación legible.';addBubble('tutor',reply);tutorHistory.push({role:'assistant',content:reply});aiStatus.textContent='● Tutor IA conectado';if(ev.score!==undefined){let safe=ev.safety_pass===true;let approved=ev.approved===true&&safe&&Number(ev.score)>=80;let criteria=ev.criteria||{};aiResult.innerHTML=`<div class="feedback"><b>Evaluación del tutor: ${Number(ev.score)}/100 · ${approved?'APTO':'NO APTO / EN FORMACIÓN'}</b><div class="evalgrid"><div class="evalmetric">Seguridad<b>${Number(criteria.safety??0)}/30</b></div><div class="evalmetric">Diagnóstico<b>${Number(criteria.diagnosis??0)}/25</b></div><div class="evalmetric">Procedimiento<b>${Number(criteria.procedure??0)}/25</b></div><div class="evalmetric">Validación<b>${Number(criteria.validation??0)}/20</b></div></div><p>${safe?'Seguridad: criterio superado.':'Seguridad: NO superada; aprobación bloqueada.'}</p><p>${safeText(ev.next_step||'Continúa con las indicaciones del tutor.')}</p></div>`;if(approved){data.scores[n]=Number(ev.score);data.passed[n]=true;save()}}}catch(e){aiStatus.textContent='● API no disponible';addBubble('tutor','No he podido conectar con el servicio IA. '+e.message+' Puedes seguir practicando, pero esta sesión no cuenta como evaluación IA.');}finally{sendTutor.disabled=false;sendTutor.textContent='Enviar al tutor IA'}}
+async function sendToTutor(){let text=answer.value.trim();if(text.length<15){addBubble('tutor','Necesito una explicación técnica más desarrollada para poder analizar tu criterio.');return}let n=+level.value+1;let payload={level:n,caseTitle:cases[n-1][0],scenario:cases[n-1][1],message:text,history:tutorHistory.slice(-10)};addBubble('student',text);tutorHistory.push({role:'user',content:text});answer.value='';sendTutor.disabled=true;sendTutor.textContent='Analizando…';aiStatus.textContent='● Consultando tutor IA';try{let endpoint=document.getElementById('tutorEndpoint').value.trim()||localStorage.getItem('showos_tutor_endpoint')||DEFAULT_TUTOR_ENDPOINT;let betaCode=document.getElementById('betaCode').value.trim()||sessionStorage.getItem('showos_beta_code')||'';if(!endpoint||!betaCode)throw new Error('Configura la URL del tutor y el código de acceso beta antes de enviar.');try{localStorage.setItem('showos_tutor_endpoint',endpoint)}catch{}try{sessionStorage.setItem('showos_beta_code',betaCode)}catch{}let res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-SHOWOS-BETA-CODE':betaCode},body:JSON.stringify(payload),signal:AbortSignal.timeout(45000)});let body=await res.json().catch(()=>({error:'Respuesta no válida del servidor'}));if(!res.ok)throw new Error(body.error||'No se pudo contactar con el tutor IA');let ev=body.evaluation||{};let reply=ev.feedback||body.output||'No se recibió una evaluación legible.';addBubble('tutor',reply);tutorHistory.push({role:'assistant',content:reply});aiStatus.textContent='● Tutor IA conectado';if(ev.score!==undefined){let safe=ev.safety_pass===true;let approved=ev.approved===true&&safe&&Number(ev.score)>=80;let criteria=ev.criteria||{};aiResult.innerHTML=`<div class="feedback"><b>Evaluación del tutor: ${Number(ev.score)}/100 · ${approved?'APTO':'NO APTO / EN FORMACIÓN'}</b><div class="evalgrid"><div class="evalmetric">Seguridad<b>${Number(criteria.safety??0)}/30</b></div><div class="evalmetric">Diagnóstico<b>${Number(criteria.diagnosis??0)}/25</b></div><div class="evalmetric">Procedimiento<b>${Number(criteria.procedure??0)}/25</b></div><div class="evalmetric">Validación<b>${Number(criteria.validation??0)}/20</b></div></div><p>${safe?'Seguridad: criterio superado.':'Seguridad: NO superada; aprobación bloqueada.'}</p><p>${safeText(ev.next_step||'Continúa con las indicaciones del tutor.')}</p></div>`;if(approved){data.scores[n]=Number(ev.score);data.passed[n]=true;save()}}}catch(e){aiStatus.textContent='● API no disponible';addBubble('tutor','No he podido conectar con el servicio IA. '+e.message+' Puedes seguir practicando, pero esta sesión no cuenta como evaluación IA.');}finally{sendTutor.disabled=false;sendTutor.textContent='Enviar al tutor IA'}}
 function evaluateAnswer(){
  const a=answer.value.trim().toLowerCase();
  if(a.length<80){result.textContent='Respuesta insuficiente. Desarrolla el procedimiento, las comprobaciones y la verificación final antes de solicitar evaluación.';result.classList.remove('hidden');return}
