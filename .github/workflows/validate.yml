@@ -36,11 +36,14 @@ jobs:
           html = Path("index.html").read_text(encoding="utf-8")
           required = [
               'id="home"', 'id="day"', 'id="systems"', 'id="courses"',
-              'id="sim"', 'id="cert"', 'id="profile"', 'premiumCourses',
+              'id="sim"', 'id="cert"', 'id="profile"',
               'courseSearch', 'courseGrid'
           ]
           missing = [item for item in required if item not in html]
           if missing:
               raise SystemExit("Missing campus elements: " + ", ".join(missing))
+          app = Path("app.js").read_text(encoding="utf-8")
+          if "premiumCourses" not in app:
+              raise SystemExit("Course catalogue data is missing from app.js")
           print("Core sections and course catalogue markers are present.")
           PY
