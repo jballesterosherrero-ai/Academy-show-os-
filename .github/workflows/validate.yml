@@ -21,20 +21,13 @@ jobs:
       - name: Check main campus file exists
         run: test -s index.html
 
-      - name: Extract and check inline application JavaScript
+      - name: Check external application JavaScript
+        run: node --check app.js
+
+      - name: Check required performance assets
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          html = Path("index.html").read_text(encoding="utf-8")
-          start = html.find("<script>")
-          end = html.find("</script>", start + 8)
-          if start < 0 or end < 0:
-              raise SystemExit("No inline application script was found")
-          script = html[start + 8:end]
-          Path("/tmp/show-os-inline.js").write_text(script, encoding="utf-8")
-          print("Inline application script extracted.")
-          PY
-          node --check /tmp/show-os-inline.js
+          test -s styles.css
+          test -s app.js
 
       - name: Check core campus sections
         run: |
