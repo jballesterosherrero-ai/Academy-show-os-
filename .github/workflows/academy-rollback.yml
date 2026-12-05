@@ -32,17 +32,17 @@ jobs:
         run: npm install --no-save --package-lock=false --no-audit --no-fund ssh2-sftp-client@12.1.1
       - name: Descargar backup solicitado
         env:
-          GH_TOKEN: ${ github.token }
-          SOURCE_RUN_ID: ${ inputs.source_run_id }
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
         run: |
           mkdir -p rollback-site
           gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "academy-backup-$SOURCE_RUN_ID" --dir rollback-site
           test -s rollback-site/index.html
       - name: Restaurar por SFTP y verificar web
         env:
-          IONOS_SFTP_USER: ${ secrets.IONOS_SFTP_USER }
-          IONOS_SFTP_PASSWORD: ${ secrets.IONOS_SFTP_PASSWORD }
-          IONOS_REMOTE_DIR: ${ vars.IONOS_REMOTE_DIR }
+          IONOS_SFTP_USER: ${{ secrets.IONOS_SFTP_USER }}
+          IONOS_SFTP_PASSWORD: ${{ secrets.IONOS_SFTP_PASSWORD }}
+          IONOS_REMOTE_DIR: ${{ vars.IONOS_REMOTE_DIR }}
           SITE_URL: https://academy.muelleaudiovisuales.com/
           DEPLOY_SOURCE_DIR: rollback-site
         run: node scripts/ionos-release.cjs
@@ -50,7 +50,7 @@ jobs:
         if: always() && hashFiles('deploy-backup/site/**') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: academy-pre-rollback-${ github.run_id }
+          name: academy-pre-rollback-${{ github.run_id }}
           path: deploy-backup/site/**
           if-no-files-found: error
           retention-days: 30
