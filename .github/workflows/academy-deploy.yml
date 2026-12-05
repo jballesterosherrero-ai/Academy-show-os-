@@ -71,9 +71,9 @@ jobs:
       - name: Desplegar con backup y comprobación HTTP
         id: deploy
         env:
-          IONOS_SFTP_USER: ${ secrets.IONOS_SFTP_USER }
-          IONOS_SFTP_PASSWORD: ${ secrets.IONOS_SFTP_PASSWORD }
-          IONOS_REMOTE_DIR: ${ vars.IONOS_REMOTE_DIR }
+          IONOS_SFTP_USER: ${{ secrets.IONOS_SFTP_USER }}
+          IONOS_SFTP_PASSWORD: ${{ secrets.IONOS_SFTP_PASSWORD }}
+          IONOS_REMOTE_DIR: ${{ vars.IONOS_REMOTE_DIR }}
           SITE_URL: https://academy.muelleaudiovisuales.com/
           DEPLOY_SOURCE_DIR: deploy-site
         run: node scripts/ionos-release.cjs
@@ -81,7 +81,7 @@ jobs:
         if: always() && steps.deploy.outputs.backup_exists == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: academy-backup-${ github.run_id }
+          name: academy-backup-${{ github.run_id }}
           path: deploy-backup/site/**
           if-no-files-found: error
           retention-days: 30
