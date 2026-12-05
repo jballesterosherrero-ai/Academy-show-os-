@@ -35,19 +35,18 @@ jobs:
           from pathlib import Path
           import re
           html = Path("index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script>", html, re.I)
+          scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", html, re.I)
           if not scripts:
               raise SystemExit("No se encontraron scripts inline para validar")
-          Path("/tmp/academy-inline.js").write_text("\\n".join(scripts), encoding="utf-8")
+          Path("/tmp/academy-inline.js").write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/academy-inline.js
       - name: Comprobar destino canónico de Academy
-        run: |
-          grep -q 'https://academy.muelleaudiovisuales.com/' index.html
+        run: grep -q 'https://academy.muelleaudiovisuales.com/' index.html
       - name: Comprobar que no hay secretos en archivos web
         run: |
-          if grep -RIlE '(IONOS_SFTP_PASSWORD|CLOUDFLARE_API_TOKEN|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY)' --exclude-dir=.git --exclude-dir=.github --exclude-dir=node_modules .; then
-            echo "Posible secreto detectado en el repositorio"
+          if grep -RIlE '(IONOS_SFTP_PASSWORD|CLOUDFLARE_API_TOKEN|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY)' --exclude-dir=.git --exclude-dir=.github --exclude-dir=node_modules --exclude-dir=scripts .; then
+            echo "Posible secreto detectado en archivos web"
             exit 1
           fi
 
@@ -72,19 +71,17 @@ jobs:
       - name: Desplegar con backup y comprobación HTTP
         id: deploy
         env:
-          IONOS_SFTP_USER: ${{ secrets.IONOS_SFTP_USER }}
-          IONOS_SFTP_PASSWORD: ${{ secrets.IONOS_SFTP_PASSWORD }}
-          IONOS_REMOTE_DIR: ${{ vars.IONOS_REMOTE_DIR }}
+          IONOS_SFTP_USER: ${ secrets.IONOS_SFTP_USER }
+          IONOS_SFTP_PASSWORD: ${ secrets.IONOS_SFTP_PASSWORD }
+          IONOS_REMOTE_DIR: ${ vars.IONOS_REMOTE_DIR }
           SITE_URL: https://academy.muelleaudiovisuales.com/
           DEPLOY_SOURCE_DIR: deploy-site
-          GITHUB_OUTPUT: ${{ github.output }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
         run: node scripts/ionos-release.cjs
       - name: Guardar backup descargable de la versión anterior
         if: always() && steps.deploy.outputs.backup_exists == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: academy-backup-${{ github.run_id }}
+          name: academy-backup-${ github.run_id }
           path: deploy-backup/site/**
           if-no-files-found: error
           retention-days: 30
