@@ -22,19 +22,23 @@ function required(name) {
 
 function safeRemoteDir() {
   const raw = required("IONOS_REMOTE_DIR");
-  if (raw.includes("..") || raw.includes("\\0") || raw === "/") {
+  if (raw.includes("..") || raw.includes("\0") || raw === "/") {
     throw new Error("IONOS_REMOTE_DIR debe ser una carpeta dedicada, no la raíz del servidor.");
   }
-  return "/" + raw.replace(/^\\/+|\\/+$/g, "");
+  return "/" + raw.replace(/^\/+|\/+$/g, "");
 }
 
 async function checkHttp(url) {
   let lastError;
   for (let attempt = 1; attempt <= 8; attempt++) {
     try {
-      const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(12000), headers: { "cache-control": "no-cache" } });
+      const response = await fetch(url, {
+        redirect: "follow",
+        signal: AbortSignal.timeout(12000),
+        headers: { "cache-control": "no-cache" },
+      });
       const body = await response.text();
-      if (response.ok && /<html[\\s>]/i.test(body) && /SHOW OS/i.test(body)) return;
+      if (response.ok && /<html[\s>]/i.test(body) && /SHOW OS/i.test(body)) return;
       lastError = new Error("Health check HTTP no válido: " + response.status);
     } catch (error) {
       lastError = error;
@@ -50,7 +54,9 @@ async function main() {
   const remoteDir = safeRemoteDir();
   const sourceDir = path.resolve(required("DEPLOY_SOURCE_DIR"));
   const siteUrl = required("SITE_URL");
-  if (!fs.existsSync(path.join(sourceDir, "index.html"))) throw new Error("El origen no contiene index.html.");
+  if (!fs.existsSync(path.join(sourceDir, "index.html"))) {
+    throw new Error("El origen no contiene index.html.");
+  }
 
   const runId = String(process.env.GITHUB_RUN_ID || Date.now()).replace(/[^a-zA-Z0-9_-]/g, "");
   const parent = posix.dirname(remoteDir);
@@ -69,9 +75,14 @@ async function main() {
 
   try {
     await sftp.connect({
-      host: HOST, port: PORT, username, password,
-      readyTimeout: 20000, keepaliveInterval: 10000,
-      hostVerifier: key => Buffer.isBuffer(key) && TRUSTED_HOST_KEYS.has(crypto.createHash("sha256").update(key).digest("base64")),
+      host: HOST,
+      port: PORT,
+      username,
+      password,
+      readyTimeout: 20000,
+      keepaliveInterval: 10000,
+      hostVerifier: key => Buffer.isBuffer(key) &&
+        TRUSTED_HOST_KEYS.has(crypto.createHash("sha256").update(key).digest("base64")),
     });
     connected = true;
 
@@ -99,20 +110,7 @@ async function main() {
     await sftp.rename(stageDir, remoteDir);
     newMoved = true;
 
-    try {
-      await checkHttp(siteUrl);
-    } catch (healthError) {
-      if (newMoved) {
-        await sftp.rename(remoteDir, stageDir);
-        newMoved = false;
-      }
-      if (previousMoved) {
-        await sftp.rename(previousDir, remoteDir);
-        previousMoved = false;
-      }
-      await sftp.rmdir(stageDir, true).catch(() => {});
-      throw new Error("Health check fallido; versión anterior restaurada. " + healthError.message);
-    }
+    await checkHttp(siteUrl);
 
     if (previousMoved) {
       await sftp.rmdir(previousDir, true);
@@ -120,14 +118,18 @@ async function main() {
     }
 
     const output = process.env.GITHUB_OUTPUT;
-    if (output) fs.appendFileSync(output, "backup_exists=" + String(backupExists) + "\\n");
+    if (output) fs.appendFileSync(output, "backup_exists=" + String(backupExists) + "\n");
     console.log("Publicación y health check correctos: " + siteUrl);
     console.log("Backup previo descargado: " + String(backupExists));
   } catch (error) {
     if (connected) {
-      if (newMoved && previousMoved) {
+      if (newMoved) {
         await sftp.rmdir(remoteDir, true).catch(() => {});
+        newMoved = false;
+      }
+      if (previousMoved) {
         await sftp.rename(previousDir, remoteDir).catch(() => {});
+        previousMoved = false;
       }
       await sftp.rmdir(stageDir, true).catch(() => {});
     }
